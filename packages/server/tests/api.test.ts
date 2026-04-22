@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import http from 'node:http';
 import request from 'supertest';
-import { createApp } from '../src/api.js';
+import { createApp, broadcastSessionsUpdated } from '../src/api.js';
+import { FileWatcher } from '../src/watcher.js';
 
 const testBase = join(tmpdir(), `session-browser-api-test-${Date.now()}`);
 const uiDistPath = join(tmpdir(), `session-browser-ui-dist-${Date.now()}`);
@@ -171,4 +172,122 @@ describe('GET /api/events (SSE)', () => {
       });
     });
   });
+
+  it('sends sessions-updated event when broadcastSessionsUpdated is called', async () => {
+    const claudeDir = join(testBase, 'sse-broadcast-test');
+    await mkdir(claudeDir, { recursive: true });
+
+    const app = createApp({ claudeDir, uiDistPath });
+
+    await new Promise<void>((resolve, reject) => {
+      const server = http.createServer(app);
+      server.listen(0, () => {
+        const port = (server.address() as { port: number }).port;
+        let receivedUpdate = false;
+
+        const req = http.get(`http://localhost:${port}/api/events`, (res) => {
+          let data = '';
+          res.on('data', (chunk: Buffer) => {
+            data += chunk.toString();
+            // First we get the connected event, then we trigger the broadcast
+            if (data.includes('"type":"connected"') && !receivedUpdate) {
+              // Trigger a broadcast (normally done by the FileWatcher)
+              broadcastSessionsUpdated();
+            }
+            if (data.includes('"type":"sessions-updated"')) {
+              receivedUpdate = true;
+              req.destroy();
+              server.close(() => resolve());
+            }
+          });
+        });
+
+        req.on('error', (err) => {
+          if ((err as NodeJS.ErrnoException).code === 'ECONNRESET') {
+            return;
+          }
+          server.close(() => reject(err));
+        });
+
+        setTimeout(() => {
+          server.close(() => reject(new Error('SSE broadcast test timeout')));
+        }, 5000);
+      });
+    });
+  });
+});
+
+describe('FileWatcher', () => {
+  const watcherTestDir = join(tmpdir(), `session-browser-watcher-${Date.now()}`);
+
+  afterEach(async () => {
+    await rm(watcherTestDir, { recursive: true, force: true });
+  });
+
+  it('sends sessions-updated SSE event when JSONL file is written', async () => {
+    const claudeDir = join(watcherTestDir, 'claude');
+    const projectsDir = join(claudeDir, 'projects', 'C--code-test');
+    await mkdir(projectsDir, { recursive: true });
+
+    const app = createApp({ claudeDir, uiDistPath });
+
+    await new Promise<void>((resolve, reject) => {
+      const server = http.createServer(app);
+      let watcher: FileWatcher | null = null;
+
+      server.listen(0, () => {
+        const port = (server.address() as { port: number }).port;
+        let connected = false;
+
+        // Start watcher that broadcasts via the module-level broadcastSessionsUpdated
+        watcher = new FileWatcher(claudeDir, () => {
+          broadcastSessionsUpdated();
+        });
+
+        const req = http.get(`http://localhost:${port}/api/events`, (res) => {
+          let data = '';
+          res.on('data', async (chunk: Buffer) => {
+            data += chunk.toString();
+
+            // Once connected, write a JSONL file to trigger the watcher
+            if (data.includes('"type":"connected"') && !connected) {
+              connected = true;
+              // Give watcher a moment to be ready then write a file
+              setTimeout(async () => {
+                try {
+                  await writeFile(
+                    join(projectsDir, 'test-session.jsonl'),
+                    JSON.stringify({ type: 'user', message: 'test' }) + '\n',
+                    'utf8',
+                  );
+                } catch (writeErr) {
+                  server.close(() => reject(writeErr));
+                }
+              }, 200);
+            }
+
+            if (data.includes('"type":"sessions-updated"')) {
+              req.destroy();
+              void watcher?.dispose().then(() => {
+                server.close(() => resolve());
+              });
+            }
+          });
+        });
+
+        req.on('error', (err) => {
+          if ((err as NodeJS.ErrnoException).code === 'ECONNRESET') {
+            return;
+          }
+          void watcher?.dispose();
+          server.close(() => reject(err));
+        });
+
+        setTimeout(() => {
+          void watcher?.dispose();
+          server.close(() => reject(new Error('FileWatcher SSE test timeout after 10s')));
+        }, 10000);
+      });
+    });
+  }, 12000);
 });

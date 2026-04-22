@@ -1,0 +1,20 @@
+{
+  "name": "session-browser",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build:ordered": "npm run build -w @session-browser/core && npm run build -w @session-browser/server && npm run build -w @session-browser/ui",
+    "type-check": "npm run type-check --workspaces --if-present",
+    "test:unit": "npm run test:unit --workspaces --if-present",
+    "dev": "npm run dev -w @session-browser/server"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "concurrently": "^8.0.0",
+    "typescript": "^5.0.0",
+    "vitest": "^1.0.0"
+  }
+}

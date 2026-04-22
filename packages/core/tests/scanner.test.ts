@@ -1,11 +1,12 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { writeFile, rm, mkdir } from 'node:fs/promises';
+import { writeFile, rm, mkdir, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { ScannedSession, ProjectGroup, HistoryEntry } from '../src/types.js';
 import { readTail } from '../src/tail-reader.js';
 import { parseJsonlLines } from '../src/parser.js';
 import { decodeCwd, getDisplayName } from '../src/cwd-decoder.js';
+import { scanSessions } from '../src/scanner.js';
 
 describe('types are importable', () => {
   it('ScannedSession type is usable', () => {
@@ -217,5 +218,87 @@ describe('getDisplayName', () => {
 
   it('returns the full path when basename is empty', () => {
     expect(getDisplayName('C:\\')).toBe('C:\\');
+  });
+});
+
+describe('scanSessions', () => {
+  const testBase = join(tmpdir(), `session-browser-scan-${Date.now()}`);
+
+  afterEach(async () => {
+    await rm(testBase, { recursive: true, force: true });
+  });
+
+  it('returns sorted sessions from a temp directory', async () => {
+    // Create two project subdirectories with one JSONL each
+    const proj1Dir = join(testBase, 'C--code-project-one');
+    const proj2Dir = join(testBase, 'C--code-project-two');
+    await mkdir(proj1Dir, { recursive: true });
+    await mkdir(proj2Dir, { recursive: true });
+
+    const session1Lines = [
+      JSON.stringify({
+        type: 'user',
+        message: { content: [{ type: 'text', text: 'First session message' }] },
+        timestamp: '2026-01-01T00:00:00Z',
+      }),
+      JSON.stringify({ type: 'last-prompt', lastPrompt: 'First session message', sessionId: 'uuid-1' }),
+    ];
+
+    const session2Lines = [
+      JSON.stringify({
+        type: 'user',
+        message: { content: [{ type: 'text', text: 'Second session message — more recent' }] },
+        timestamp: '2026-01-02T00:00:00Z',
+      }),
+      JSON.stringify({ type: 'last-prompt', lastPrompt: 'Second session message', sessionId: 'uuid-2' }),
+    ];
+
+    const file1 = join(proj1Dir, 'uuid-1.jsonl');
+    const file2 = join(proj2Dir, 'uuid-2.jsonl');
+    await writeFile(file1, session1Lines.join('\n') + '\n', 'utf8');
+    await writeFile(file2, session2Lines.join('\n') + '\n', 'utf8');
+
+    // Set file2 mtime newer than file1
+    const now = new Date();
+    const older = new Date(now.getTime() - 5000);
+    await utimes(file1, older, older);
+    await utimes(file2, now, now);
+
+    const sessions = await scanSessions(testBase);
+
+    expect(sessions).toHaveLength(2);
+    // Sorted by mtime descending — file2 (newer) should come first
+    expect(sessions[0].firstMessage).toBe('Second session message — more recent');
+    expect(sessions[1].firstMessage).toBe('First session message');
+  });
+
+  it('returns empty array when directory does not exist', async () => {
+    const result = await scanSessions('/nonexistent/path/does/not/exist');
+    expect(result).toEqual([]);
+  });
+
+  it('respects maxResults option', async () => {
+    // Create 3 sessions
+    for (let i = 0; i < 3; i++) {
+      const dir = join(testBase, `C--code-project-${i}`);
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        join(dir, `uuid-${i}.jsonl`),
+        JSON.stringify({ type: 'user', message: { content: [{ type: 'text', text: `Session ${i}` }] }, timestamp: '2026-01-01T00:00:00Z' }) + '\n',
+        'utf8',
+      );
+    }
+
+    const sessions = await scanSessions(testBase, { maxResults: 2 });
+    expect(sessions).toHaveLength(2);
+  });
+
+  it('skips directories with no JSONL files', async () => {
+    const emptyDir = join(testBase, 'C--code-empty-project');
+    await mkdir(emptyDir, { recursive: true });
+    await writeFile(join(emptyDir, 'readme.txt'), 'not a jsonl file', 'utf8');
+
+    const sessions = await scanSessions(testBase);
+    expect(sessions).toHaveLength(0);
   });
 });

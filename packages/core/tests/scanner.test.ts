@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import type { ScannedSession, ProjectGroup, HistoryEntry } from '../src/types.js';
 import { readTail } from '../src/tail-reader.js';
 import { parseJsonlLines } from '../src/parser.js';
+import { decodeCwd, getDisplayName } from '../src/cwd-decoder.js';
 
 describe('types are importable', () => {
   it('ScannedSession type is usable', () => {
@@ -180,5 +181,41 @@ describe('parseJsonlLines', () => {
     ];
     const result = parseJsonlLines(lines);
     expect(result.lastPrompt).toBe('valid prompt');
+  });
+});
+
+describe('decodeCwd', () => {
+  it('converts Windows encoded dir name to Windows path', () => {
+    // The encoding replaces ALL of :, \, / with -. So decoding is lossy.
+    // C:\Users\micha encodes to C--Users-micha (C: → C-, \→-; each - after C-- is a \)
+    expect(decodeCwd('C--Users-micha')).toBe('C:\\Users\\micha');
+  });
+
+  it('converts another Windows path', () => {
+    // C:\code\conductor encodes to C--code-conductor
+    expect(decodeCwd('C--code-conductor')).toBe('C:\\code\\conductor');
+  });
+
+  it('handles empty string', () => {
+    expect(decodeCwd('')).toBe('');
+  });
+
+  it('handles Unix-style encoded path', () => {
+    // For non-Windows paths without drive letter pattern
+    expect(decodeCwd('home-user-project')).toBe('/home/user/project');
+  });
+});
+
+describe('getDisplayName', () => {
+  it('returns basename of a decoded Windows path', () => {
+    expect(getDisplayName('C:\\code\\session-browser')).toBe('session-browser');
+  });
+
+  it('returns basename of a Unix path', () => {
+    expect(getDisplayName('/home/user/my-project')).toBe('my-project');
+  });
+
+  it('returns the full path when basename is empty', () => {
+    expect(getDisplayName('C:\\')).toBe('C:\\');
   });
 });

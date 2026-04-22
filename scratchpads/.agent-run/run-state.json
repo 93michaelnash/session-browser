@@ -10,7 +10,13 @@
       "completed_at": "2026-04-22T19:52:59Z"
     },
     "builder": {
-      "status": "pending"
+      "status": "in-progress",
+      "current_phase": "Phase 1",
+      "current_step": "6",
+      "next_step": "7",
+      "started_at": "2026-04-22T20:00:00Z",
+      "last_updated": "2026-04-22T22:07:00Z",
+      "completed_steps": [1, 2, 3, 4, 5, 6]
     },
     "reviewer": {
       "status": "pending"

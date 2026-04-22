@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import http from 'node:http';
 import request from 'supertest';
-import { createApp, broadcastSessionsUpdated } from '../src/api.js';
+import { createApp } from '../src/api.js';
 import { FileWatcher } from '../src/watcher.js';
 
 const testBase = join(tmpdir(), `session-browser-api-test-${Date.now()}`);
@@ -46,7 +46,7 @@ describe('GET /api/sessions', () => {
 
     await createFakeSession(claudeDir, 'C--code-test-project', 'uuid-abc', 'Hello from test session');
 
-    const app = createApp({ claudeDir, uiDistPath });
+    const { app, broadcastSessionsUpdated } = createApp({ claudeDir, uiDistPath });
 
     const res = await request(app)
       .get('/api/sessions')
@@ -66,7 +66,7 @@ describe('GET /api/sessions', () => {
     await mkdir(claudeDir, { recursive: true });
     // Don't create a projects subdir
 
-    const app = createApp({ claudeDir, uiDistPath });
+    const { app, broadcastSessionsUpdated } = createApp({ claudeDir, uiDistPath });
 
     const res = await request(app)
       .get('/api/sessions')
@@ -90,7 +90,7 @@ describe('GET /api/history', () => {
     });
     await writeFile(join(claudeDir, 'history.jsonl'), historyLine + '\n', 'utf8');
 
-    const app = createApp({ claudeDir, uiDistPath });
+    const { app, broadcastSessionsUpdated } = createApp({ claudeDir, uiDistPath });
 
     const res = await request(app)
       .get('/api/history')
@@ -109,7 +109,7 @@ describe('GET /api/sessions/:sessionId', () => {
 
     await createFakeSession(claudeDir, 'C--code-project', 'uuid-specific', 'Specific session message');
 
-    const app = createApp({ claudeDir, uiDistPath });
+    const { app, broadcastSessionsUpdated } = createApp({ claudeDir, uiDistPath });
 
     const res = await request(app)
       .get('/api/sessions/uuid-specific')
@@ -123,7 +123,7 @@ describe('GET /api/sessions/:sessionId', () => {
     const claudeDir = join(testBase, 'session-404-test');
     await mkdir(claudeDir, { recursive: true });
 
-    const app = createApp({ claudeDir, uiDistPath });
+    const { app, broadcastSessionsUpdated } = createApp({ claudeDir, uiDistPath });
 
     await request(app)
       .get('/api/sessions/nonexistent-uuid')
@@ -140,7 +140,7 @@ describe('GET /api/events (SSE)', () => {
     const claudeDir = join(testBase, 'sse-test');
     await mkdir(claudeDir, { recursive: true });
 
-    const app = createApp({ claudeDir, uiDistPath });
+    const { app, broadcastSessionsUpdated } = createApp({ claudeDir, uiDistPath });
 
     await new Promise<void>((resolve, reject) => {
       const server = http.createServer(app);
@@ -177,7 +177,7 @@ describe('GET /api/events (SSE)', () => {
     const claudeDir = join(testBase, 'sse-broadcast-test');
     await mkdir(claudeDir, { recursive: true });
 
-    const app = createApp({ claudeDir, uiDistPath });
+    const { app, broadcastSessionsUpdated } = createApp({ claudeDir, uiDistPath });
 
     await new Promise<void>((resolve, reject) => {
       const server = http.createServer(app);
@@ -229,7 +229,7 @@ describe('FileWatcher', () => {
     const projectsDir = join(claudeDir, 'projects', 'C--code-test');
     await mkdir(projectsDir, { recursive: true });
 
-    const app = createApp({ claudeDir, uiDistPath });
+    const { app, broadcastSessionsUpdated } = createApp({ claudeDir, uiDistPath });
 
     await new Promise<void>((resolve, reject) => {
       const server = http.createServer(app);

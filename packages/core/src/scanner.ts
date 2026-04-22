@@ -96,9 +96,7 @@ export async function scanSessions(
       const lines = content.split('\n').filter((l) => l.trim().length > 0);
       const parsed = parseJsonlLines(lines);
 
-      const lastActive = parsed.lastPrompt
-        ? entry.mtime.toISOString() // Use mtime as lastActive; last-prompt doesn't have a timestamp
-        : entry.mtime.toISOString();
+      const lastActive = entry.mtime.toISOString();
 
       const startedAt = parsed.startedAt;
       const durationMs = startedAt

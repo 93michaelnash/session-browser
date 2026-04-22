@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import os from 'node:os';
-import { createApp, broadcastSessionsUpdated } from './api.js';
+import { createApp } from './api.js';
 import { FileWatcher } from './watcher.js';
 
 /**
@@ -44,7 +44,7 @@ async function main(): Promise<void> {
   //   packages/server/dist/index.js → packages/ui/dist/
   const uiDistPath = join(import.meta.dirname, '..', '..', 'ui', 'dist');
 
-  const app = createApp({ claudeDir, uiDistPath });
+  const { app, broadcastSessionsUpdated } = createApp({ claudeDir, uiDistPath });
   const server = createServer(app);
 
   // Start file watcher — broadcasts SSE events when JSONL files change

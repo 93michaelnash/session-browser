@@ -12,4 +12,9 @@ export default defineConfig({
       '/api': 'http://localhost:7856',
     },
   },
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: './src/test-setup.ts',
+  },
 });

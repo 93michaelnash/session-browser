@@ -7,6 +7,7 @@ import { readTail } from '../src/tail-reader.js';
 import { parseJsonlLines } from '../src/parser.js';
 import { decodeCwd, getDisplayName } from '../src/cwd-decoder.js';
 import { scanSessions } from '../src/scanner.js';
+import { groupByProject } from '../src/grouping.js';
 
 describe('types are importable', () => {
   it('ScannedSession type is usable', () => {
@@ -300,5 +301,69 @@ describe('scanSessions', () => {
 
     const sessions = await scanSessions(testBase);
     expect(sessions).toHaveLength(0);
+  });
+});
+
+describe('groupByProject', () => {
+  const makeSession = (
+    cwdRaw: string,
+    cwd: string,
+    sessionId: string,
+    lastActive: string,
+  ): ScannedSession => ({
+    sessionId,
+    cwdRaw,
+    cwd,
+    startedAt: '2026-01-01T00:00:00Z',
+    lastActive,
+    firstMessage: 'hello',
+    lastPrompt: 'last',
+    lastAssistantSnippet: 'response',
+    durationMs: 1000,
+    totalOutputTokens: 10,
+  });
+
+  it('groups sessions and computes lastActive correctly', () => {
+    const sessions: ScannedSession[] = [
+      makeSession('C--code-project-one', 'C:\\code\\project-one', 'uuid-1', '2026-01-01T10:00:00Z'),
+      makeSession('C--code-project-one', 'C:\\code\\project-one', 'uuid-2', '2026-01-01T08:00:00Z'),
+      makeSession('C--code-project-two', 'C:\\code\\project-two', 'uuid-3', '2026-01-01T12:00:00Z'),
+      makeSession('C--code-project-two', 'C:\\code\\project-two', 'uuid-4', '2026-01-01T06:00:00Z'),
+    ];
+
+    const groups = groupByProject(sessions);
+
+    // Two distinct projects
+    expect(groups).toHaveLength(2);
+
+    // Sorted by lastActive descending: project-two (12:00) before project-one (10:00)
+    expect(groups[0].key).toBe('C--code-project-two');
+    expect(groups[1].key).toBe('C--code-project-one');
+
+    // Session counts
+    expect(groups[0].sessionCount).toBe(2);
+    expect(groups[1].sessionCount).toBe(2);
+
+    // lastActive is the max of each group
+    expect(groups[0].lastActive).toBe('2026-01-01T12:00:00Z');
+    expect(groups[1].lastActive).toBe('2026-01-01T10:00:00Z');
+
+    // displayName is derived from cwd basename
+    expect(groups[0].displayName).toBe('project-two');
+    expect(groups[1].displayName).toBe('project-one');
+  });
+
+  it('returns empty array for empty sessions', () => {
+    expect(groupByProject([])).toEqual([]);
+  });
+
+  it('handles single session', () => {
+    const sessions: ScannedSession[] = [
+      makeSession('C--code-solo', 'C:\\code\\solo', 'uuid-solo', '2026-01-01T00:00:00Z'),
+    ];
+    const groups = groupByProject(sessions);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].sessionCount).toBe(1);
+    expect(groups[0].displayName).toBe('solo');
   });
 });

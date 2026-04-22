@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "from": "architect",
+  "to": "builder",
+  "timestamp": "2026-04-22T19:52:59Z",
+  "run_id": "20260422-195259",
+  "task": "Build the standalone session-browser tool",
+  "plan_file": "scratchpads/session-browser-plan.md",
+  "status": "approved",
+  "decisions_made": [
+    "TypeScript monorepo with npm workspaces: packages/core, packages/server, packages/ui",
+    "packages/core uses NodeNext module system (ESM), zero framework deps",
+    "packages/server uses Express + chokidar; SSE for live updates",
+    "packages/ui uses React 18 + Vite + Tailwind; proxies /api to :7856 in dev mode",
+    "JSONL format confirmed: first record is often queue-operation, not user/system — parser must scan ALL lines",
+    "history.jsonl timestamp field is a number (ms epoch), not ISO string",
+    "CWD encoding: [:\\/] -> - with leading - stripped; decoding is best-effort (lossy on paths with hyphens)",
+    "totalOutputTokens returns null for files over 10MB to prevent blocking",
+    "SSE debounced 500ms via FileWatcher to avoid flooding on rapid JSONL writes",
+    "Server port: 7856; CLI flag --no-open to skip browser launch",
+    "Vitest for all test packages; no E2E tests in scope"
+  ],
+  "context_summary": "Real JSONL files confirmed: first record type varies (queue-operation, system, user). The conductor reference watcher (claude-jsonl-watcher.ts) provides the scan() algorithm — adapt it into packages/core/src/scanner.ts. Key difference: conductor's parseScannedSession checks message.type==='human'||'user' and message as string, but real format has message.content as array of {type,text} objects. The parser must handle the array content format. CWD is encoded in the directory name using the replacement pattern [:\\/]->-.",
+  "risks_to_watch": [
+    "JSONL format variability — scanner must not assume first record has cwd or timestamp",
+    "Windows path separator handling — use path.join everywhere; import.meta.dirname for ESM __dirname",
+    "chokidar Windows reliability — awaitWriteFinish + 500ms debounce mitigates",
+    "Vite UI package: do NOT add @session-browser/core as a dep — duplicate types.ts instead"
+  ],
+  "next_steps": [
+    "Run: npm install at project root after scaffold",
+    "Build order: core first, then server (depends on core), then ui (independent)",
+    "After each step, run npm run type-check -w <package> before moving on",
+    "Final validation: npm run build:ordered && npm run type-check --workspaces --if-present && npm run test:unit --workspaces --if-present"
+  ]
+}
